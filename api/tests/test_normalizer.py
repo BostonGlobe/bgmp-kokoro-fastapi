@@ -654,6 +654,10 @@ def test_phone_numbers(text, expected):
     "text,expected",
     [
         ("The vote is on November 5.", "The vote is on November fifth."),
+        ("DECEMBER 4", "December fourth"),
+        ("FRIDAY DECEMBER 4", "Friday December fourth"),
+        ("DECEMBER 4-6", "December fourth to sixth"),
+        ("On 4 DECEMBER we met.", "On the fourth of December we met."),
         (
             "Nov. 1 and March 22, 2025",
             "November first and March twenty-second;- twenty twenty-five",
@@ -673,6 +677,7 @@ def test_date_ordinals(text, expected):
 def test_date_ordinals_can_be_disabled():
     options = NormalizationOptions(date_ordinal_normalization=False)
     assert normalize_text("November 5", options) == "November five"
+    assert normalize_text("DECEMBER 4", options) == "December four"
 
 
 @pytest.mark.parametrize(
