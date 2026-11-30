@@ -1,10 +1,53 @@
 import pytest
 
+from api.src.services.text_processing import text_processor
+from api.src.services.text_processing.normalizer import normalize_text
 from api.src.services.text_processing.text_processor import (
     get_sentence_info,
     process_text_chunk,
     smart_split,
 )
+from api.src.structures.schemas import NormalizationOptions
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ('He said "Hello." Then left.', ['He said "Hello."', "Then left."]),
+        (
+            "He asked “Ready?” She nodded.",
+            ["He asked “Ready?”", "She nodded."],
+        ),
+        ("First (done!) Next.", ["First (done!)", "Next."]),
+        ('A "pause;-" Next.', ['A "pause;-"', "Next."]),
+        ('A "pause;-." Next.', ['A "pause;-."', "Next."]),
+        ("A “pause;-.” Next.", ["A “pause;-.”", "Next."]),
+        ("First;- second.", ["First;-", "second."]),
+        ("Value 1.5 is fine.", ["Value 1.5 is fine."]),
+    ],
+)
+def test_sentence_boundaries_with_quotes_and_pauses(
+    monkeypatch, text, expected
+):
+    monkeypatch.setattr(text_processor, "process_text_chunk", lambda text: [1])
+    assert get_sentence_info(text) == [(part, [1], 1) for part in expected]
+
+
+def test_state_expansion_retains_quoted_sentence_boundary(monkeypatch):
+    text = (
+        "Independent candidate Jordan Lane appeared in the roster as “I-Conn.” "
+        "Two older records used different punctuation: “D–Mo.” and “R—Pa.”"
+    )
+    monkeypatch.setattr(text_processor, "process_text_chunk", lambda text: [1])
+    normalized = normalize_text(text, NormalizationOptions())
+    sentences = [part for part, _, _ in get_sentence_info(normalized)]
+    assert sentences == [
+        "Independent candidate Jordan Lane appeared in the roster as "
+        '"Independent-Connecticut;-."',
+        "Two older records used different punctuation:",
+        '"Democrat- Missouri;-"',
+        'and "Republican—Pennsylvania;-."',
+    ]
 
 
 def test_process_text_chunk_basic():
@@ -66,16 +109,15 @@ async def test_smart_custom_phenomes():
     async for chunk_text, chunk_tokens, pause_duration in smart_split(text):
         chunks.append((chunk_text, chunk_tokens, pause_duration))
 
-    # Should have 1 chunks: text
-    assert len(chunks) == 1
-
-    # First chunk: text
-    assert chunks[0][2] is None  # No pause
+    # A recognized pause can split this text at the token budget. All text
+    # and custom pronunciation links must survive across chunk boundaries.
+    assert chunks
+    assert all(pause is None for _, _, pause in chunks)
     assert (
         "This is a short test sentence. [Kokoro](/kˈOkəɹO/) has a feature called custom phenomes. This is made possible by [Misaki](/misˈɑki/) ;- the custom phenomizer that [Kokoro](/kˈOkəɹO/) version one uses"
-        in chunks[0][0]
+        in " ".join(text for text, _, _ in chunks)
     )
-    assert len(chunks[0][1]) > 0
+    assert all(tokens for _, tokens, _ in chunks)
 
 
 @pytest.mark.asyncio

@@ -83,6 +83,55 @@ MONEY_UNITS = {
 
 COMMON_ABBREVIATIONS = load_json_data("common_abbreviations")
 
+# AP-style state abbreviations (not postal codes), per Purdue OWL:
+# https://owl.purdue.edu/owl/subject_specific_writing/journalism_and_journalistic_writing/ap_style.html
+AP_STATE_ABBREVIATIONS = load_json_data("ap_state_abbreviations")
+
+# These forms also occur as titles, ordinary words, or other abbreviations.
+CONTEXT_REQUIRED_STATE_ABBREVIATIONS = {
+    "Ark.",
+    "Conn.",
+    "Del.",
+    "Ill.",
+    "Ind.",
+    "Mass.",
+    "Miss.",
+    "Mo.",
+    "Ore.",
+    "Pa.",
+    "Wash.",
+}
+AP_STATE_PATTERN = re.compile(
+    r"\b(?P<abbreviation>"
+    + "|".join(
+        sorted(map(re.escape, AP_STATE_ABBREVIATIONS), key=len, reverse=True)
+    )
+    + r")(?!\w)(?:,|;-)?"
+)
+# A capitalized place-name component before a comma is a geographic heuristic,
+# not a city lookup. It accepts multiword names and uppercase datelines too.
+STATE_CITY_CONTEXT_PATTERN = re.compile(
+    r"\b[A-Z][A-Za-z]*(?:[-'’][A-Za-z]+)*,[ \t]*\Z"
+)
+STATE_POLITICAL_CONTEXT_PATTERN = re.compile(r"\b(?:D|R|I)[ \t]*[-–—][ \t]*\Z")
+# An abbreviation's final dot also closes a sentence at end of input or
+# before a capitalized next sentence, allowing closing quotes/brackets.
+STATE_SENTENCE_END_PATTERN = re.compile(
+    r"[\"'”’\)\]\}]*(?:\s+(?=[A-Z])|\s*\Z)"
+)
+POLITICAL_PARTIES = {"D": "Democrat", "R": "Republican", "I": "Independent"}
+POLITICAL_AFFILIATION_PATTERN = re.compile(
+    r"\b([DRI])([ \t]*[-–—][ \t]*)("
+    + "|".join(
+        sorted(
+            map(re.escape, AP_STATE_ABBREVIATIONS.values()),
+            key=len,
+            reverse=True,
+        )
+    )
+    + r"|Alaska|Hawaii|Idaho|Iowa|Maine|Ohio|Texas|Utah)(?!\w)"
+)
+
 MONTH_ABBREVIATIONS = load_json_data("month_abbreviations")
 
 MULTIPLIER_TRANSLATION = load_json_data("multiplier_translation")
@@ -243,6 +292,45 @@ def handle_common_abbreviations(
     )
     return pattern.sub(
         lambda match: preprocess_abbreviations(match.group(0)), text
+    )
+
+
+def handle_state_abbreviations(text: str) -> str:
+    """Expand AP state forms, requiring context for ambiguous abbreviations.
+
+    A city followed by a comma ("Dover, Del.") or a political affiliation
+    ("D-Ind.") permits expansion. Otherwise ambiguous forms stay unchanged,
+    including titles before names ("Del. Smith") and words ("Attend Mass.").
+    Matching is case-sensitive and requires the AP spelling and periods.
+    Party prefixes in state affiliations expand too ("D-Ind." becomes
+    "Democrat-Indiana"), preserving the original dash and spacing.
+    Expanded states end with a ";-" pause, absorbing an immediate comma or
+    existing pause so later comma pacing does not insert a duplicate.
+    Retain the abbreviation's final period when it also ends a sentence.
+    """
+
+    def replace(match: re.Match[str]) -> str:
+        abbreviation = match.group("abbreviation")
+        if abbreviation in CONTEXT_REQUIRED_STATE_ABBREVIATIONS:
+            preceding = text[: match.start()]
+            if not (
+                STATE_CITY_CONTEXT_PATTERN.search(preceding)
+                or STATE_POLITICAL_CONTEXT_PATTERN.search(preceding)
+            ):
+                return match.group(0)
+        ending = ""
+        if match.group(0) == abbreviation and STATE_SENTENCE_END_PATTERN.match(
+            text, match.end()
+        ):
+            ending = "."
+        return AP_STATE_ABBREVIATIONS[abbreviation] + ";-" + ending
+
+    text = AP_STATE_PATTERN.sub(replace, text)
+    return POLITICAL_AFFILIATION_PATTERN.sub(
+        lambda match: (
+            POLITICAL_PARTIES[match.group(1)] + match.group(2) + match.group(3)
+        ),
+        text,
     )
 
 
@@ -895,6 +983,9 @@ def normalize_text(
 
     if normalization_options.number_abbreviation_normalization:
         text = handle_number_abbreviations(text)
+
+    # Expand state abbreviations before later punctuation/acronym handling.
+    text = handle_state_abbreviations(text)
 
     # Expand common abbreviations
     text = handle_common_abbreviations(text)
