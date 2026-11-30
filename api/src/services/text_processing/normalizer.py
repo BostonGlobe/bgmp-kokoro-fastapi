@@ -960,6 +960,13 @@ def normalize_text(
 
     text = handle_hyphenated_compounds(text)
 
+    # Read all-caps weekday names as words before expanding acronyms.
+    text = re.sub(
+        r"\b(?:MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY)\b",
+        lambda match: match.group(0).capitalize(),
+        text,
+    )
+
     text = handle_acronyms(text)
 
     text = re.sub(r"\s{2,}", " ", text)
