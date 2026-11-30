@@ -11,9 +11,239 @@ from api.src.services.text_processing.normalizer import (
     handle_pronunciations,
     handle_scores,
     handle_slashes,
+    handle_state_abbreviations,
     normalize_text,
 )
 from api.src.structures.schemas import NormalizationOptions
+
+
+@pytest.mark.parametrize(
+    "abbreviation,state",
+    [
+        ("Ala.", "Alabama"),
+        ("Ariz.", "Arizona"),
+        ("Ark.", "Arkansas"),
+        ("Calif.", "California"),
+        ("Colo.", "Colorado"),
+        ("Conn.", "Connecticut"),
+        ("Del.", "Delaware"),
+        ("Fla.", "Florida"),
+        ("Ga.", "Georgia"),
+        ("Ill.", "Illinois"),
+        ("Ind.", "Indiana"),
+        ("Kan.", "Kansas"),
+        ("Ky.", "Kentucky"),
+        ("La.", "Louisiana"),
+        ("Md.", "Maryland"),
+        ("Mass.", "Massachusetts"),
+        ("Mich.", "Michigan"),
+        ("Minn.", "Minnesota"),
+        ("Miss.", "Mississippi"),
+        ("Mo.", "Missouri"),
+        ("Mont.", "Montana"),
+        ("Neb.", "Nebraska"),
+        ("Nev.", "Nevada"),
+        ("N.H.", "New Hampshire"),
+        ("N.J.", "New Jersey"),
+        ("N.M.", "New Mexico"),
+        ("N.Y.", "New York"),
+        ("N.C.", "North Carolina"),
+        ("N.D.", "North Dakota"),
+        ("Okla.", "Oklahoma"),
+        ("Ore.", "Oregon"),
+        ("Pa.", "Pennsylvania"),
+        ("R.I.", "Rhode Island"),
+        ("S.C.", "South Carolina"),
+        ("S.D.", "South Dakota"),
+        ("Tenn.", "Tennessee"),
+        ("Vt.", "Vermont"),
+        ("Va.", "Virginia"),
+        ("Wash.", "Washington"),
+        ("W.Va.", "West Virginia"),
+        ("Wis.", "Wisconsin"),
+        ("Wyo.", "Wyoming"),
+    ],
+)
+def test_normalize_text_ap_state_abbreviations(abbreviation, state):
+    assert (
+        normalize_text(
+            f"From Example City, {abbreviation} today", NormalizationOptions()
+        )
+        == f"From Example City;- {state};- today"
+    )
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Va., W.Va.", "Virginia;- West Virginia;-."),
+        ('(N.Y.) and "Mass."', '(New York;-) and "Mass."'),
+        ("R-N.C.", "Republican-North Carolina;-."),
+        ("Ark.ansas xMass. Mass.media", "Ark.ansas xMass. Mass.media"),
+        ("AL OR IN ME", "AL OR IN ME"),
+        (
+            "Alaska Hawaii Idaho Iowa Maine Ohio Texas Utah",
+            "Alaska Hawaii Idaho Iowa Maine Ohio Texas Utah",
+        ),
+    ],
+)
+def test_ap_state_abbreviation_boundaries(text, expected):
+    assert handle_state_abbreviations(text) == expected
+
+
+@pytest.mark.parametrize(
+    "abbreviation",
+    [
+        "Ark.",
+        "Conn.",
+        "Del.",
+        "Ill.",
+        "Ind.",
+        "Mass.",
+        "Miss.",
+        "Mo.",
+        "Ore.",
+        "Pa.",
+        "Wash.",
+    ],
+)
+def test_ambiguous_states_require_context(abbreviation):
+    text = f"In {abbreviation} today"
+    assert handle_state_abbreviations(text) == text
+    assert normalize_text(text, NormalizationOptions()) == text
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Dover, Del.", "Dover, Delaware;-."),
+        ("St. Louis, Mo., today", "St. Louis, Missouri;- today"),
+        ("LITTLE ROCK, Ark. — News", "LITTLE ROCK, Arkansas;- — News"),
+        ("Wilkes-Barre, Pa.", "Wilkes-Barre, Pennsylvania;-."),
+        ("D-Ind.", "Democrat-Indiana;-."),
+        ("(R-Mass.)", "(Republican-Massachusetts;-.)"),
+        ("I–Conn.", "Independent–Connecticut;-."),
+        ("R — Pa.", "Republican — Pennsylvania;-."),
+        ("Calif. and Tenn.", "California;- and Tennessee;-."),
+        ("Del. Smith met Miss. Jones.", "Del. Smith met Miss. Jones."),
+        ("They attended Mass.", "They attended Mass."),
+        ("He felt Ill.", "He felt Ill."),
+        ("Ask Pa.", "Ask Pa."),
+        ("A 6 Mo. term", "A 6 Mo. term"),
+        ("Ind. candidate", "Ind. candidate"),
+        ("city, Mass.", "city, Mass."),
+        ("Hello,\nMass.", "Hello,\nMass."),
+        ("WORD-Ind.", "WORD-Ind."),
+        ("D-Ind", "D-Ind"),
+        ("D-ind.", "D-ind."),
+        ("Dover, del.", "Dover, del."),
+        ("Smith, MD or M.D.; LA", "Smith, MD or M.D.; LA"),
+        (
+            "Dover, Del.; Del. Smith; D-Ind.; Ind. candidate",
+            "Dover, Delaware;-; Del. Smith; Democrat-Indiana;-; Ind. candidate",
+        ),
+    ],
+)
+def test_state_abbreviation_context(text, expected):
+    assert handle_state_abbreviations(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("D-Ind. spoke.", "Democrat Indiana;- spoke."),
+        ("Del. Smith attended Mass.", "Del. Smith attended Mass."),
+        ("Dover, Del., today", "Dover;- Delaware;- today"),
+    ],
+)
+def test_normalize_text_state_context(text, expected):
+    assert normalize_text(text, NormalizationOptions()) == expected
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("D-Ind.", "Democrat-Indiana;-."),
+        ("R-Mass.", "Republican-Massachusetts;-."),
+        ("I-Conn.", "Independent-Connecticut;-."),
+        ("D–Mo.", "Democrat–Missouri;-."),
+        ("R—Pa.", "Republican—Pennsylvania;-."),
+        ("D - N.Y.", "Democrat - New York;-."),
+        ("D-California", "Democrat-California"),
+        ("R-Texas", "Republican-Texas"),
+        ("I-Maine", "Independent-Maine"),
+        (
+            "D-Ind. and R-Mass.",
+            "Democrat-Indiana;- and Republican-Massachusetts;-.",
+        ),
+        ("D-Day and R-rated", "D-Day and R-rated"),
+        ("WORD-Indiana", "WORD-Indiana"),
+        ("D-Indianapolis", "D-Indianapolis"),
+        ("d-Indiana", "d-Indiana"),
+    ],
+)
+def test_political_affiliation_parties(text, expected):
+    assert handle_state_abbreviations(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("R-Mass. spoke.", "Republican-Massachusetts;- spoke."),
+        ("I-Conn. spoke.", "Independent-Connecticut;- spoke."),
+        ("R—Pa. spoke.", "Republican—Pennsylvania;- spoke."),
+    ],
+)
+def test_normalize_text_political_affiliation_parties(text, expected):
+    assert normalize_text(text, NormalizationOptions()) == expected
+
+
+def test_normalize_text_ap_states_with_other_abbreviations():
+    assert normalize_text(
+        "Dr. Jones visited Albany, N.Y., and Richmond, Va., in Jan.",
+        NormalizationOptions(),
+    ) == (
+        "Doctor Jones visited Albany;- New York;- and Richmond;- Virginia;- "
+        "in January"
+    )
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Calif.", "California;-."),
+        ("Calif., today", "California;- today"),
+        ("Calif.;- today", "California;- today"),
+        ('"N.Y."', '"New York;-."'),
+        ("Mass., today", "Mass., today"),
+        ("California today", "California today"),
+    ],
+)
+def test_expanded_state_pauses(text, expected):
+    assert handle_state_abbreviations(text) == expected
+
+
+def test_state_pause_without_general_punctuation_pacing():
+    options = NormalizationOptions(punctuation_pacing_normalization=False)
+    assert normalize_text("Dover, Del., today", options) == (
+        "Dover, Delaware;- today"
+    )
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("In Calif. Next report.", "In California;-. Next report."),
+        ("He said “N.Y.” Two left.", "He said “New York;-.” Two left."),
+        ("He said “N.Y.” and left.", "He said “New York;-” and left."),
+        ("In N.Y.\nNext report.", "In New York;-.\nNext report."),
+        ("In N.Y.. Next report.", "In New York;-. Next report."),
+        ("In N.Y.? Yes.", "In New York;-? Yes."),
+        ("In N.Y., Next Avenue.", "In New York;- Next Avenue."),
+    ],
+)
+def test_state_abbreviation_sentence_endings(text, expected):
+    assert handle_state_abbreviations(text) == expected
 
 
 def test_url_protocols():

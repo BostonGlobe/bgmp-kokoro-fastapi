@@ -27,6 +27,12 @@ CUSTOM_PHONEMES_GLUED = re.compile(
 # Pattern to find pause tags like [pause:0.5s]
 PAUSE_TAG_PATTERN = re.compile(r"\[pause:(\d+(?:\.\d+)?)s\]", re.IGNORECASE)
 
+# Keep closing quotes/brackets with their sentence. Treat the pause marker as
+# one delimiter, including a retained sentence-ending period (";-.").
+SENTENCE_BOUNDARY_PATTERN = re.compile(
+    r"((?:;-[.!?]*|[.!?;:]+)[\"'”’\)\]\}]*)(?=\s|$)"
+)
+
 
 def process_text_chunk(
     text: str, language: str = "a", skip_phonemize: bool = False
@@ -119,13 +125,15 @@ def get_sentence_info(
         # Split using Chinese punctuation
         sentences = re.split(r"([，。！？；])+", text)
     else:
-        sentences = re.split(r"([.!?;:])(?=\s|$)", text)
+        sentences = SENTENCE_BOUNDARY_PATTERN.split(text)
 
     results = []
     for i in range(0, len(sentences), 2):
-        sentence = sentences[i].strip()
+        # Preserve intentional spacing before punctuation, especially the
+        # separator between a custom phoneme link and a pause marker.
+        sentence = sentences[i].lstrip()
         punct = sentences[i + 1] if i + 1 < len(sentences) else ""
-        if not sentence:
+        if not sentence.strip():
             continue
         full = sentence + punct
         # Strip the full sentence to remove any leading/trailing spaces before processing
