@@ -864,6 +864,15 @@ def normalize_text(
     if normalization_options.html_normalization:
         text = handle_html_tags_and_content(text)
 
+    # Normalize all-caps weekday and month names before dates and acronyms.
+    text = re.sub(
+        r"\b(?:MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY|"
+        r"JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|"
+        r"OCTOBER|NOVEMBER|DECEMBER)\b",
+        lambda match: match.group(0).capitalize(),
+        text,
+    )
+
     if normalization_options.month_abbreviation_normalization:
         text = handle_month_abbreviations(text)
 
