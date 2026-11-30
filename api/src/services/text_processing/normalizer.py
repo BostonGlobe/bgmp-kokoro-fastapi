@@ -116,7 +116,7 @@ STATE_CITY_CONTEXT_PATTERN = re.compile(
 STATE_POLITICAL_CONTEXT_PATTERN = re.compile(r"\b(?:D|R|I)[ \t]*[-–—][ \t]*\Z")
 # An abbreviation's final dot also closes a sentence at end of input or
 # before a capitalized next sentence, allowing closing quotes/brackets.
-STATE_SENTENCE_END_PATTERN = re.compile(
+ABBREVIATION_SENTENCE_END_PATTERN = re.compile(
     r"[\"'”’\)\]\}]*(?:\s+(?=[A-Z])|\s*\Z)"
 )
 POLITICAL_PARTIES = {"D": "Democrat", "R": "Republican", "I": "Independent"}
@@ -159,6 +159,10 @@ UNIT_PATTERN = re.compile(
 
 TIME_PATTERN = re.compile(
     r"([0-9]{1,2} ?: ?[0-9]{2}( ?: ?[0-9]{2})?)( ?(pm|am)\b)?", re.IGNORECASE
+)
+TIME_ABBREVIATION_PATTERN = re.compile(
+    r"(?<!\w)([ap])\.m\.(?!\w)|(?<=\d)([ap])\.m\.(?!\w)",
+    re.IGNORECASE,
 )
 
 MONEY_PATTERN = re.compile(
@@ -319,7 +323,9 @@ def handle_state_abbreviations(text: str) -> str:
             ):
                 return match.group(0)
         ending = ""
-        if match.group(0) == abbreviation and STATE_SENTENCE_END_PATTERN.match(
+        if match.group(
+            0
+        ) == abbreviation and ABBREVIATION_SENTENCE_END_PATTERN.match(
             text, match.end()
         ):
             ending = "."
@@ -896,6 +902,22 @@ def handle_phone_number(p: re.Match[str]) -> str:
     return prefix + ", ".join(parts)
 
 
+def handle_time_abbreviations(text: str) -> str:
+    """Route dotted a.m./p.m. through letter spelling, retaining sentence dots."""
+
+    def replace(match: re.Match[str]) -> str:
+        prefix = " " if match.group(2) else ""
+        abbreviation = (match.group(1) or match.group(2)).upper() + "M"
+        ending = (
+            "."
+            if ABBREVIATION_SENTENCE_END_PATTERN.match(text, match.end())
+            else ""
+        )
+        return prefix + abbreviation + ending
+
+    return TIME_ABBREVIATION_PATTERN.sub(replace, text)
+
+
 def handle_time(t: re.Match[str]) -> str:
     t = t.groups()
 
@@ -918,12 +940,11 @@ def handle_time(t: re.Match[str]) -> str:
             "second", int(time_parts[2].strip())
         )
         numbers.append(f"and {seconds_number} {second_word}")
-    else:
-        if t[2] is not None:
-            half = " " + t[2].strip()
-        else:
-            if int(time_parts[1]) == 0:
-                numbers.append("o'clock")
+    elif t[2] is None and int(time_parts[1]) == 0:
+        numbers.append("o'clock")
+
+    if t[2] is not None:
+        half = " " + t[2].strip()
 
     return " ".join(numbers) + half
 
@@ -1000,6 +1021,7 @@ def normalize_text(
         text = text.replace(a, b + " ")
 
     # Handle simple time in the format of HH:MM:SS (am/pm)
+    text = handle_time_abbreviations(text)
     text = TIME_PATTERN.sub(
         handle_time,
         text,
