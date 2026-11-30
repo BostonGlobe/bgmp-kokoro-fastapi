@@ -904,6 +904,30 @@ def test_date_ordinals(text, expected):
     assert normalize_text(text, NormalizationOptions()) == expected
 
 
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("a.m.", "[AM](/ˌAˈɛm/)."),
+        ("p.m.", "[PM](/pˌiˈɛm/)."),
+        ("At 9:00 a.m. today", "At nine [AM](/ˌAˈɛm/) today"),
+        ("At 5:30 p.m. today", "At five thirty [PM](/pˌiˈɛm/) today"),
+        ("At 9a.m. today", "At nine [AM](/ˌAˈɛm/) today"),
+        ("At 5:30P.M. today", "At five thirty [PM](/pˌiˈɛm/) today"),
+        ("At 9 A.M.", "At nine [AM](/ˌAˈɛm/)."),
+        ("At 5 p.m. We leave.", "At five [PM](/pˌiˈɛm/). We leave."),
+        ("At 5 p.m., go.", "At five [PM](/pˌiˈɛm/);- go."),
+        ('At "5 p.m."', 'At "five [PM](/pˌiˈɛm/)."'),
+        (
+            "At 9:00:05 a.m. today",
+            "At nine and five seconds [AM](/ˌAˈɛm/) today",
+        ),
+        ("I am ready", "I am ready"),
+    ],
+)
+def test_dotted_time_abbreviations(text, expected):
+    assert normalize_text(text, NormalizationOptions()) == expected
+
+
 def test_date_ordinals_can_be_disabled():
     options = NormalizationOptions(date_ordinal_normalization=False)
     assert normalize_text("November 5", options) == "November five"
