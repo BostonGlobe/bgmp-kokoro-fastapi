@@ -349,6 +349,36 @@ SINGLE_LETTER_SUFFIX_PATTERN = re.compile(
     r"\b([A-Z])('[sS]|'ers|(?<=[XYZ])ers)\b"
 )
 
+# A run of dotted ASCII initials between two words that could be names.
+NAME_WORD = r"[^\W\d_]+(?:['’-][^\W\d_]+)*"
+MIDDLE_INITIALS_PATTERN = re.compile(
+    rf"\b(?P<given>{NAME_WORD})(?P<space>[ \t]+)"
+    rf"(?P<initials>[A-Z]\.(?:[ \t]+[A-Z]\.)*)(?=[ \t]+(?P<surname>{NAME_WORD})\b)"
+)
+LETTER_LABEL_WORDS = {
+    "answer",
+    "appendix",
+    "chapter",
+    "choice",
+    "class",
+    "exhibit",
+    "figure",
+    "grade",
+    "group",
+    "item",
+    "letter",
+    "option",
+    "part",
+    "plan",
+    "section",
+    "table",
+    "team",
+    "the",
+    "type",
+    "version",
+    "vitamin",
+}
+
 # Roman numerals built from I, V, X, L only. C, D and M are left out so that
 # real acronyms like CD, DC, MD and MC are still spelled.
 ROMAN_NUMERAL_PATTERN = re.compile(r"^(?:L?X{0,3})(?:IX|IV|V?I{0,3})$")
@@ -436,6 +466,26 @@ def spell_acronym_phonemes(acronym: str, suffix: str = "") -> str:
         else:
             phonemes += "z"
     return f"[{acronym}{suffix}](/{phonemes}/)"
+
+
+def handle_middle_initials(text: str) -> str:
+    """Spell middle initials without exposing their dots to the chunker."""
+
+    def replace(match: re.Match[str]) -> str:
+        given, surname = match.group("given", "surname")
+        if given.lower() in LETTER_LABEL_WORDS or not all(
+            name[0].isupper() and any(letter.islower() for letter in name[1:])
+            for name in (given, surname)
+        ):
+            return match.group(0)
+
+        initials = " ".join(
+            spell_acronym_phonemes(initial[0])
+            for initial in match.group("initials").split()
+        )
+        return given + match.group("space") + initials
+
+    return MIDDLE_INITIALS_PATTERN.sub(replace, text)
 
 
 def handle_acronyms(text: str) -> str:
@@ -1066,6 +1116,7 @@ def normalize_text(
     text = handle_hyphenated_compounds(text)
 
     text = handle_acronyms(text)
+    text = handle_middle_initials(text)
 
     text = re.sub(r"\s{2,}", " ", text)
 

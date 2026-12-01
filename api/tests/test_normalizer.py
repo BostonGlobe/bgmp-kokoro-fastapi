@@ -558,6 +558,29 @@ def test_normalize_text_preserves_commas(enabled):
     assert normalize_text(text, options) == text
 
 
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("James A. Smith signed.", "James [A](/ˈA/) Smith signed."),
+        (
+            "James A. B. Smith signed.",
+            "James [A](/ˈA/) [B](/bˈi/) Smith signed.",
+        ),
+        ("María J. O’Neill spoke.", "María [J](/ʤˈA/) O'Neill spoke."),
+        (
+            "The answer is A. Smith disagreed.",
+            "The answer is A. Smith disagreed.",
+        ),
+        (
+            "She chose Option A. Smith disagreed.",
+            "She chose Option A. Smith disagreed.",
+        ),
+    ],
+)
+def test_normalize_text_middle_initials(text, expected):
+    assert normalize_text(text, NormalizationOptions()) == expected
+
+
 def test_handle_slashes_replaces_all_slashes():
     text = "One/two/three/four"
 
