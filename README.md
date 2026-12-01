@@ -457,6 +457,8 @@ Two tokens can be embedded in the `input` text and are parsed server-side (API, 
 - **Pause**: `[pause:1.5s]` inserts that much silence. Must be exactly this form (colon, trailing `s`, case-insensitive). `[pause=1.5]`, `[PAUSE 1.0]`, and SSML `<break/>` are not recognized and get read aloud.
 - **Pronunciation**: `[Worcester](/wˈʊstər/)` speaks the IPA between the slashes instead of the word. English only; use `/dev/phonemize` to find the IPA.
 
+Paired quotation marks automatically add 0.30 seconds of silence before and after each quotation, including nested quotations. Boundaries with only whitespace between them share one pause. Explicit pause tags add their own silence.
+
 ```text
 The city of [Worcester](/wˈʊstər/) is easy. [pause:1s] See?
 ```

@@ -287,6 +287,55 @@ async def test_smart_split_with_pause():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        (
+            'She said "Go", then left.',
+            ["She said", 0.25, '"Go",', 0.25, "then left."],
+        ),
+        (
+            "He said, \"She told me 'don't go' yesterday.\" Then left.",
+            [
+                "He said,",
+                0.25,
+                '"She told me',
+                0.25,
+                "'don't go'",
+                0.25,
+                'yesterday."',
+                0.25,
+                "Then left.",
+            ],
+        ),
+        ("“‘Go!’”", [0.25, "“‘Go!’”", 0.25]),
+        ("“ ‘Go’ ”", [0.25, "“ ‘Go’ ”", 0.25]),
+        ('“Go”"Stop"', [0.25, "“Go”", 0.25, '"Stop"', 0.25]),
+        ('“Go,” "Stop"', [0.25, "“Go,”", 0.25, '"Stop"', 0.25]),
+        (
+            "The dogs' owner can’t speak. An unmatched “quote remains.",
+            ["The dogs' owner can’t speak. An unmatched “quote remains."],
+        ),
+        (
+            'She said [pause:0.4s]"[A\'s](/ˈAz/)".',
+            ["She said", 0.4, 0.25, '"[A\'s](/ˈAz/)".', 0.25],
+        ),
+    ],
+)
+async def test_smart_split_with_quote_pauses(monkeypatch, text, expected):
+    monkeypatch.setattr(text_processor, "process_text_chunk", lambda text: [1])
+
+    chunks = [
+        chunk if pause is None else pause
+        async for chunk, _, pause in smart_split(
+            text, normalization_options=NormalizationOptions(normalize=False)
+        )
+    ]
+
+    assert chunks == expected
+
+
+@pytest.mark.asyncio
 async def test_smart_split_with_two_pause():
     """Test smart splitting with two pause tags."""
     text = "[pause:0.5s][pause:1.67s]0.5"

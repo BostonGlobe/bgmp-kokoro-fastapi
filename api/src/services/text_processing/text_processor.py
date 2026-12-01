@@ -26,6 +26,11 @@ CUSTOM_PHONEMES_GLUED = re.compile(
 )
 # Pattern to find pause tags like [pause:0.5s]
 PAUSE_TAG_PATTERN = re.compile(r"\[pause:(\d+(?:\.\d+)?)s\]", re.IGNORECASE)
+QUOTE_PAUSE_TAG = "[pause:0.30s]"
+QUOTE_PAIRS = {'"': '"', "'": "'", "“": "”", "‘": "’", "«": "»", "‹": "›"}
+QUOTE_MARK_PATTERN = re.compile(r"[\"'“”‘’«»‹›]")
+AFTER_QUOTE_PATTERN = re.compile(r"(?:;-|[)\]}.,!?;:…，。！？；：])*")
+WHITESPACE_PATTERN = re.compile(r"\s*")
 
 # Keep closing quotes/brackets with their sentence. Treat the pause marker as
 # one delimiter, including a retained sentence-ending period (";-.").
@@ -153,6 +158,71 @@ def handle_custom_phonemes(
     return latest_id
 
 
+def insert_quote_pauses(text: str) -> str:
+    """Add pauses at paired quotation marks before normalization changes them."""
+    open_quotes = []
+    pairs = []
+    offset = 0
+    for part_index, part in enumerate(CUSTOM_PHONEMES.split(text)):
+        if part_index % 2 == 0:
+            for match in QUOTE_MARK_PATTERN.finditer(part):
+                index = offset + match.start()
+                mark = match.group()
+                before = text[index - 1] if index else " "
+                after = text[index + 1] if index + 1 < len(text) else " "
+                symmetric = mark in "\"'"
+
+                # An apostrophe inside a word is part of the word.
+                if mark in "'’" and before.isalnum() and after.isalnum():
+                    continue
+                if (
+                    open_quotes
+                    and mark == open_quotes[-1][0]
+                    and (
+                        not symmetric
+                        or (not before.isspace() and not after.isalnum())
+                    )
+                ):
+                    _, opening = open_quotes.pop()
+                    if text[opening + 1 : index].strip():
+                        pairs.append((opening, index))
+                elif mark in QUOTE_PAIRS and (
+                    not symmetric
+                    or (not before.isalnum() and not after.isspace())
+                ):
+                    open_quotes.append((QUOTE_PAIRS[mark], index))
+        offset += len(part)
+
+    boundaries = []
+    last_opening = -1
+    opening_boundary = 0
+    for opening, _ in sorted(pairs):
+        if last_opening < 0 or text[last_opening + 1 : opening].strip():
+            opening_boundary = opening
+        last_opening = opening
+        boundaries.append(opening_boundary)
+
+    # Keep trailing punctuation and consecutive closing marks with the quote.
+    closing_boundaries = {}
+    for closing in sorted((closing for _, closing in pairs), reverse=True):
+        end = AFTER_QUOTE_PATTERN.match(text, closing + 1).end()
+        next_mark = WHITESPACE_PATTERN.match(text, end).end()
+        boundary = closing_boundaries.get(next_mark, end)
+        closing_boundaries[closing] = boundary
+        boundaries.append(boundary)
+
+    parts = []
+    start = 0
+    for boundary in sorted(boundaries):
+        between = text[start:boundary]
+        if parts and not between.strip():
+            continue
+        parts.extend((between, QUOTE_PAUSE_TAG))
+        start = boundary
+    parts.append(text[start:])
+    return "".join(parts)
+
+
 async def smart_split(
     text: str,
     max_tokens: int = settings.absolute_max_tokens,
@@ -170,9 +240,8 @@ async def smart_split(
     chunk_count = 0
     logger.info(f"Starting smart split for {len(text)} chars")
 
-    # --- Step 1: Split by Pause Tags FIRST ---
-    # This operates on the raw input text
-    parts = PAUSE_TAG_PATTERN.split(text)
+    # Identify quotation boundaries before normalization changes punctuation.
+    parts = PAUSE_TAG_PATTERN.split(insert_quote_pauses(text))
     logger.debug(f"Split raw text into {len(parts)} parts by pause tags.")
 
     part_idx = 0
