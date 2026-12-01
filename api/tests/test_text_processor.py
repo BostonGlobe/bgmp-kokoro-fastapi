@@ -43,11 +43,37 @@ def test_state_expansion_retains_quoted_sentence_boundary(monkeypatch):
     sentences = [part for part, _, _ in get_sentence_info(normalized)]
     assert sentences == [
         "Independent candidate Jordan Lane appeared in the roster as "
-        '"Independent-Connecticut;-."',
+        '"Independent-Connecticut."',
         "Two older records used different punctuation:",
-        '"Democrat- Missouri;-"',
-        'and "Republican—Pennsylvania;-."',
+        '"Democrat- Missouri" and "Republican—Pennsylvania."',
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "name,normalized",
+    [
+        ("James A. Smith", "James [A](/ˈA/) Smith"),
+        ("John A.B. Smith", "John [A](/ˈA/) [B](/bˈi/) Smith"),
+    ],
+)
+async def test_smart_split_keeps_middle_initial_with_name_at_chunk_limit(
+    monkeypatch,
+    name,
+    normalized,
+):
+    monkeypatch.setattr(text_processor.settings, "target_min_tokens", 3)
+    monkeypatch.setattr(text_processor.settings, "target_max_tokens", 5)
+    monkeypatch.setattr(
+        text_processor,
+        "process_text_chunk",
+        lambda text: [1] * len(text.split()),
+    )
+    text = f"One more report. {name} signed."
+
+    chunks = [chunk async for chunk, _, _ in smart_split(text)]
+
+    assert chunks == ["One more report.", f"{normalized} signed."]
 
 
 def test_process_text_chunk_basic():
@@ -109,12 +135,11 @@ async def test_smart_custom_phenomes():
     async for chunk_text, chunk_tokens, pause_duration in smart_split(text):
         chunks.append((chunk_text, chunk_tokens, pause_duration))
 
-    # A recognized pause can split this text at the token budget. All text
-    # and custom pronunciation links must survive across chunk boundaries.
+    # Text and custom pronunciation links survive across chunk boundaries.
     assert chunks
     assert all(pause is None for _, _, pause in chunks)
     assert (
-        "This is a short test sentence. [Kokoro](/kˈOkəɹO/) has a feature called custom phenomes. This is made possible by [Misaki](/misˈɑki/) ;- the custom phenomizer that [Kokoro](/kˈOkəɹO/) version one uses"
+        "This is a short test sentence. [Kokoro](/kˈOkəɹO/) has a feature called custom phenomes. This is made possible by [Misaki](/misˈɑki/), the custom phenomizer that [Kokoro](/kˈOkəɹO/) version one uses"
         in " ".join(text for text, _, _ in chunks)
     )
     assert all(tokens for _, tokens, _ in chunks)
@@ -293,10 +318,14 @@ async def test_smart_split_with_two_pause():
 @pytest.mark.parametrize(
     "text,expected",
     [
-        # Comma pacing turns "," into ";-", which must not touch the link
+        # An explicit pause marker must be separated from the link.
+        (
+            "straight A’s;- said that NVIDIA’s first chip.",
+            "straight [A's](/ˈAz/) ;- said that [NVIDIA’s](/ɛnvˈɪdiəz/) first chip.",
+        ),
         (
             "straight A’s, said that NVIDIA’s first chip.",
-            "straight [A's](/ˈAz/) ;- said that [NVIDIA’s](/ɛnvˈɪdiəz/) first chip.",
+            "straight [A's](/ˈAz/), said that [NVIDIA’s](/ɛnvˈɪdiəz/) first chip.",
         ),
         # A single punctuation mark followed by a space stays attached
         (

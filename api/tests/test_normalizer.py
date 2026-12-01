@@ -3,7 +3,6 @@
 import pytest
 
 from api.src.services.text_processing.normalizer import (
-    handle_comma_pacing,
     handle_date_ranges,
     handle_html_tags_and_content,
     handle_month_abbreviations,
@@ -69,16 +68,16 @@ def test_normalize_text_ap_state_abbreviations(abbreviation, state):
         normalize_text(
             f"From Example City, {abbreviation} today", NormalizationOptions()
         )
-        == f"From Example City;- {state};- today"
+        == f"From Example City, {state} today"
     )
 
 
 @pytest.mark.parametrize(
     "text,expected",
     [
-        ("Va., W.Va.", "Virginia;- West Virginia;-."),
-        ('(N.Y.) and "Mass."', '(New York;-) and "Mass."'),
-        ("R-N.C.", "Republican-North Carolina;-."),
+        ("Va., W.Va.", "Virginia, West Virginia."),
+        ('(N.Y.) and "Mass."', '(New York) and "Mass."'),
+        ("R-N.C.", "Republican-North Carolina."),
         ("Ark.ansas xMass. Mass.media", "Ark.ansas xMass. Mass.media"),
         ("AL OR IN ME", "AL OR IN ME"),
         (
@@ -116,15 +115,15 @@ def test_ambiguous_states_require_context(abbreviation):
 @pytest.mark.parametrize(
     "text,expected",
     [
-        ("Dover, Del.", "Dover, Delaware;-."),
-        ("St. Louis, Mo., today", "St. Louis, Missouri;- today"),
-        ("LITTLE ROCK, Ark. — News", "LITTLE ROCK, Arkansas;- — News"),
-        ("Wilkes-Barre, Pa.", "Wilkes-Barre, Pennsylvania;-."),
-        ("D-Ind.", "Democrat-Indiana;-."),
-        ("(R-Mass.)", "(Republican-Massachusetts;-.)"),
-        ("I–Conn.", "Independent–Connecticut;-."),
-        ("R — Pa.", "Republican — Pennsylvania;-."),
-        ("Calif. and Tenn.", "California;- and Tennessee;-."),
+        ("Dover, Del.", "Dover, Delaware."),
+        ("St. Louis, Mo., today", "St. Louis, Missouri, today"),
+        ("LITTLE ROCK, Ark. — News", "LITTLE ROCK, Arkansas — News"),
+        ("Wilkes-Barre, Pa.", "Wilkes-Barre, Pennsylvania."),
+        ("D-Ind.", "Democrat-Indiana."),
+        ("(R-Mass.)", "(Republican-Massachusetts.)"),
+        ("I–Conn.", "Independent–Connecticut."),
+        ("R — Pa.", "Republican — Pennsylvania."),
+        ("Calif. and Tenn.", "California and Tennessee."),
         ("Del. Smith met Miss. Jones.", "Del. Smith met Miss. Jones."),
         ("They attended Mass.", "They attended Mass."),
         ("He felt Ill.", "He felt Ill."),
@@ -140,7 +139,7 @@ def test_ambiguous_states_require_context(abbreviation):
         ("Smith, MD or M.D.; LA", "Smith, MD or M.D.; LA"),
         (
             "Dover, Del.; Del. Smith; D-Ind.; Ind. candidate",
-            "Dover, Delaware;-; Del. Smith; Democrat-Indiana;-; Ind. candidate",
+            "Dover, Delaware; Del. Smith; Democrat-Indiana; Ind. candidate",
         ),
     ],
 )
@@ -151,9 +150,9 @@ def test_state_abbreviation_context(text, expected):
 @pytest.mark.parametrize(
     "text,expected",
     [
-        ("D-Ind. spoke.", "Democrat Indiana;- spoke."),
+        ("D-Ind. spoke.", "Democrat Indiana spoke."),
         ("Del. Smith attended Mass.", "Del. Smith attended Mass."),
-        ("Dover, Del., today", "Dover;- Delaware;- today"),
+        ("Dover, Del., today", "Dover, Delaware, today"),
     ],
 )
 def test_normalize_text_state_context(text, expected):
@@ -163,18 +162,18 @@ def test_normalize_text_state_context(text, expected):
 @pytest.mark.parametrize(
     "text,expected",
     [
-        ("D-Ind.", "Democrat-Indiana;-."),
-        ("R-Mass.", "Republican-Massachusetts;-."),
-        ("I-Conn.", "Independent-Connecticut;-."),
-        ("D–Mo.", "Democrat–Missouri;-."),
-        ("R—Pa.", "Republican—Pennsylvania;-."),
-        ("D - N.Y.", "Democrat - New York;-."),
+        ("D-Ind.", "Democrat-Indiana."),
+        ("R-Mass.", "Republican-Massachusetts."),
+        ("I-Conn.", "Independent-Connecticut."),
+        ("D–Mo.", "Democrat–Missouri."),
+        ("R—Pa.", "Republican—Pennsylvania."),
+        ("D - N.Y.", "Democrat - New York."),
         ("D-California", "Democrat-California"),
         ("R-Texas", "Republican-Texas"),
         ("I-Maine", "Independent-Maine"),
         (
             "D-Ind. and R-Mass.",
-            "Democrat-Indiana;- and Republican-Massachusetts;-.",
+            "Democrat-Indiana and Republican-Massachusetts.",
         ),
         ("D-Day and R-rated", "D-Day and R-rated"),
         ("WORD-Indiana", "WORD-Indiana"),
@@ -189,9 +188,9 @@ def test_political_affiliation_parties(text, expected):
 @pytest.mark.parametrize(
     "text,expected",
     [
-        ("R-Mass. spoke.", "Republican-Massachusetts;- spoke."),
-        ("I-Conn. spoke.", "Independent-Connecticut;- spoke."),
-        ("R—Pa. spoke.", "Republican—Pennsylvania;- spoke."),
+        ("R-Mass. spoke.", "Republican-Massachusetts spoke."),
+        ("I-Conn. spoke.", "Independent-Connecticut spoke."),
+        ("R—Pa. spoke.", "Republican—Pennsylvania spoke."),
     ],
 )
 def test_normalize_text_political_affiliation_parties(text, expected):
@@ -203,7 +202,7 @@ def test_normalize_text_ap_states_with_other_abbreviations():
         "Dr. Jones visited Albany, N.Y., and Richmond, Va., in Jan.",
         NormalizationOptions(),
     ) == (
-        "Doctor Jones visited Albany;- New York;- and Richmond;- Virginia;- "
+        "Doctor Jones visited Albany, New York, and Richmond, Virginia, "
         "in January"
     )
 
@@ -211,35 +210,36 @@ def test_normalize_text_ap_states_with_other_abbreviations():
 @pytest.mark.parametrize(
     "text,expected",
     [
-        ("Calif.", "California;-."),
-        ("Calif., today", "California;- today"),
+        ("Calif.", "California."),
+        ("Calif., today", "California, today"),
         ("Calif.;- today", "California;- today"),
-        ('"N.Y."', '"New York;-."'),
+        ('"N.Y."', '"New York."'),
         ("Mass., today", "Mass., today"),
         ("California today", "California today"),
     ],
 )
-def test_expanded_state_pauses(text, expected):
+def test_expanded_state_punctuation(text, expected):
     assert handle_state_abbreviations(text) == expected
 
 
-def test_state_pause_without_general_punctuation_pacing():
-    options = NormalizationOptions(punctuation_pacing_normalization=False)
+@pytest.mark.parametrize("enabled", [True, False])
+def test_state_punctuation_with_pacing_option(enabled):
+    options = NormalizationOptions(punctuation_pacing_normalization=enabled)
     assert normalize_text("Dover, Del., today", options) == (
-        "Dover, Delaware;- today"
+        "Dover, Delaware, today"
     )
 
 
 @pytest.mark.parametrize(
     "text,expected",
     [
-        ("In Calif. Next report.", "In California;-. Next report."),
-        ("He said “N.Y.” Two left.", "He said “New York;-.” Two left."),
-        ("He said “N.Y.” and left.", "He said “New York;-” and left."),
-        ("In N.Y.\nNext report.", "In New York;-.\nNext report."),
-        ("In N.Y.. Next report.", "In New York;-. Next report."),
-        ("In N.Y.? Yes.", "In New York;-? Yes."),
-        ("In N.Y., Next Avenue.", "In New York;- Next Avenue."),
+        ("In Calif. Next report.", "In California. Next report."),
+        ("He said “N.Y.” Two left.", "He said “New York.” Two left."),
+        ("He said “N.Y.” and left.", "He said “New York” and left."),
+        ("In N.Y.\nNext report.", "In New York.\nNext report."),
+        ("In N.Y.. Next report.", "In New York. Next report."),
+        ("In N.Y.? Yes.", "In New York? Yes."),
+        ("In N.Y., Next Avenue.", "In New York, Next Avenue."),
     ],
 )
 def test_state_abbreviation_sentence_endings(text, expected):
@@ -551,20 +551,43 @@ def test_handle_html_tags_and_content_preserves_plain_text():
     assert result == text
 
 
-def test_handle_comma_pacing_replaces_all_commas():
-    text = "One, two, three, four"
+@pytest.mark.parametrize("enabled", [True, False])
+def test_normalize_text_preserves_commas(enabled):
+    options = NormalizationOptions(punctuation_pacing_normalization=enabled)
+    text = 'Breakfast, music, and games. "Come early," she said.'
+    assert normalize_text(text, options) == text
 
-    result = handle_comma_pacing(text)
 
-    assert result == "One;- two;- three;- four"
-
-
-def test_handle_comma_pacing_leaves_text_without_commas_unchanged():
-    text = "No punctuation here"
-
-    result = handle_comma_pacing(text)
-
-    assert result == text
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("James A. Smith signed.", "James [A](/ˈA/) Smith signed."),
+        (
+            "James A. B. Smith signed.",
+            "James [A](/ˈA/) [B](/bˈi/) Smith signed.",
+        ),
+        (
+            "John A.B. Smith signed.",
+            "John [A](/ˈA/) [B](/bˈi/) Smith signed.",
+        ),
+        (
+            "John A. B.C. Smith signed.",
+            "John [A](/ˈA/) [B](/bˈi/) [C](/sˈi/) Smith signed.",
+        ),
+        ("The U.S. Capitol opened.", "The U-S. Capitol opened."),
+        ("María J. O’Neill spoke.", "María [J](/ʤˈA/) O'Neill spoke."),
+        (
+            "The answer is A. Smith disagreed.",
+            "The answer is A. Smith disagreed.",
+        ),
+        (
+            "She chose Option A. Smith disagreed.",
+            "She chose Option A. Smith disagreed.",
+        ),
+    ],
+)
+def test_normalize_text_middle_initials(text, expected):
+    assert normalize_text(text, NormalizationOptions()) == expected
 
 
 def test_handle_slashes_replaces_all_slashes():
@@ -706,7 +729,7 @@ def test_non_url_text():
             "Hello, how are you today?",
             normalization_options=NormalizationOptions(),
         )
-        == "Hello;- how are you today?"
+        == "Hello, how are you today?"
     )
     assert (
         normalize_text(
@@ -864,15 +887,15 @@ def test_radio_stations(text, expected):
     [
         (
             "Call (617) 798-0874 now.",
-            "Call six one seven;- seven nine eight;- oh eight seven four now.",
+            "Call six one seven, seven nine eight, oh eight seven four now.",
         ),
         (
             "Call 617-798-0874.",
-            "Call six one seven;- seven nine eight;- oh eight seven four.",
+            "Call six one seven, seven nine eight, oh eight seven four.",
         ),
         (
             "Call +1 617 798 0874.",
-            "Call one;- six one seven;- seven nine eight;- oh eight seven four.",
+            "Call one, six one seven, seven nine eight, oh eight seven four.",
         ),
     ],
 )
@@ -890,7 +913,7 @@ def test_phone_numbers(text, expected):
         ("On 4 DECEMBER we met.", "On the fourth of December we met."),
         (
             "Nov. 1 and March 22, 2025",
-            "November first and March twenty-second;- twenty twenty-five",
+            "November first and March twenty-second, twenty twenty-five",
         ),
         ("Jan. 23-25", "January twenty-third to twenty-fifth"),
         ("the 5th of November", "the fifth of November"),
@@ -915,7 +938,7 @@ def test_date_ordinals(text, expected):
         ("At 5:30P.M. today", "At five thirty [PM](/pˌiˈɛm/) today"),
         ("At 9 A.M.", "At nine [AM](/ˌAˈɛm/)."),
         ("At 5 p.m. We leave.", "At five [PM](/pˌiˈɛm/). We leave."),
-        ("At 5 p.m., go.", "At five [PM](/pˌiˈɛm/);- go."),
+        ("At 5 p.m., go.", "At five [PM](/pˌiˈɛm/), go."),
         ('At "5 p.m."', 'At "five [PM](/pˌiˈɛm/)."'),
         (
             "At 9:00:05 a.m. today",

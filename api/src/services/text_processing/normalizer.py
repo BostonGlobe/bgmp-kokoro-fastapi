@@ -106,7 +106,7 @@ AP_STATE_PATTERN = re.compile(
     + "|".join(
         sorted(map(re.escape, AP_STATE_ABBREVIATIONS), key=len, reverse=True)
     )
-    + r")(?!\w)(?:,|;-)?"
+    + r")(?!\w)"
 )
 # A capitalized place-name component before a comma is a geographic heuristic,
 # not a city lookup. It accepts multiword names and uppercase datelines too.
@@ -308,9 +308,8 @@ def handle_state_abbreviations(text: str) -> str:
     Matching is case-sensitive and requires the AP spelling and periods.
     Party prefixes in state affiliations expand too ("D-Ind." becomes
     "Democrat-Indiana"), preserving the original dash and spacing.
-    Expanded states end with a ";-" pause, absorbing an immediate comma or
-    existing pause so later comma pacing does not insert a duplicate.
-    Retain the abbreviation's final period when it also ends a sentence.
+    Preserve surrounding punctuation. Retain the abbreviation's final period
+    when it also ends a sentence.
     """
 
     def replace(match: re.Match[str]) -> str:
@@ -323,13 +322,9 @@ def handle_state_abbreviations(text: str) -> str:
             ):
                 return match.group(0)
         ending = ""
-        if match.group(
-            0
-        ) == abbreviation and ABBREVIATION_SENTENCE_END_PATTERN.match(
-            text, match.end()
-        ):
+        if ABBREVIATION_SENTENCE_END_PATTERN.match(text, match.end()):
             ending = "."
-        return AP_STATE_ABBREVIATIONS[abbreviation] + ";-" + ending
+        return AP_STATE_ABBREVIATIONS[abbreviation] + ending
 
     text = AP_STATE_PATTERN.sub(replace, text)
     return POLITICAL_AFFILIATION_PATTERN.sub(
@@ -353,6 +348,36 @@ ACRONYM_PATTERN = re.compile(r"\b([A-Z]{2,})('[sS]|s)?\b")
 SINGLE_LETTER_SUFFIX_PATTERN = re.compile(
     r"\b([A-Z])('[sS]|'ers|(?<=[XYZ])ers)\b"
 )
+
+# A run of dotted ASCII initials between two words that could be names.
+NAME_WORD = r"[^\W\d_]+(?:['’-][^\W\d_]+)*"
+MIDDLE_INITIALS_PATTERN = re.compile(
+    rf"\b(?P<given>{NAME_WORD})(?P<space>[ \t]+)"
+    rf"(?P<initials>[A-Z]\.(?:[ \t]*[A-Z]\.)*)(?=[ \t]+(?P<surname>{NAME_WORD})\b)"
+)
+LETTER_LABEL_WORDS = {
+    "answer",
+    "appendix",
+    "chapter",
+    "choice",
+    "class",
+    "exhibit",
+    "figure",
+    "grade",
+    "group",
+    "item",
+    "letter",
+    "option",
+    "part",
+    "plan",
+    "section",
+    "table",
+    "team",
+    "the",
+    "type",
+    "version",
+    "vitamin",
+}
 
 # Roman numerals built from I, V, X, L only. C, D and M are left out so that
 # real acronyms like CD, DC, MD and MC are still spelled.
@@ -443,6 +468,26 @@ def spell_acronym_phonemes(acronym: str, suffix: str = "") -> str:
     return f"[{acronym}{suffix}](/{phonemes}/)"
 
 
+def handle_middle_initials(text: str) -> str:
+    """Spell middle initials without exposing their dots to the chunker."""
+
+    def replace(match: re.Match[str]) -> str:
+        given, surname = match.group("given", "surname")
+        if given.lower() in LETTER_LABEL_WORDS or not all(
+            name[0].isupper() and any(letter.islower() for letter in name[1:])
+            for name in (given, surname)
+        ):
+            return match.group(0)
+
+        initials = " ".join(
+            spell_acronym_phonemes(initial)
+            for initial in re.findall(r"[A-Z]", match.group("initials"))
+        )
+        return given + match.group("space") + initials
+
+    return MIDDLE_INITIALS_PATTERN.sub(replace, text)
+
+
 def handle_acronyms(text: str) -> str:
     """Spell out uppercase acronyms, except spoken acronyms and Roman numerals."""
 
@@ -482,17 +527,6 @@ def handle_html_tags_and_content(text):
     # Remove HTML tags and their content
     clean_text = re.sub(r"<.*?>", "", text)
     return clean_text
-
-
-# Punctuation normalization --------------------------------------------------------------
-def handle_comma_pacing(text):
-    # Normalize punctuation in the text
-    def replace_commas_with_semicolon_hyphens(text):
-        # Replace commas with semicolons
-        return text.replace(",", ";-")
-
-    text = replace_commas_with_semicolon_hyphens(text)
-    return text
 
 
 HYPHENATED_COMPOUND_PATTERN = re.compile(r"\b[A-Za-z]+(?:-[A-Za-z]+)+\b")
@@ -718,8 +752,8 @@ def translate_multiplier(multiplier: str) -> str:
 def number_words(number) -> str:
     """number_to_words without the commas between groups.
 
-    inflect writes 2600 as "two thousand, six hundred", and comma pacing turns
-    that comma into an audible pause. Its comma="" option does not remove them.
+    inflect writes 2600 as "two thousand, six hundred". Remove the generated
+    comma so the number reads as one phrase.
     """
     return INFLECT_ENGINE.number_to_words(number).replace(",", "")
 
@@ -1061,7 +1095,6 @@ def normalize_text(
 
     if normalization_options.punctuation_pacing_normalization:
         text = handle_slashes(text)
-        text = handle_comma_pacing(text)
 
     # Handle other problematic symbols AFTER money/number processing
     if normalization_options.replace_remaining_symbols:
@@ -1073,6 +1106,9 @@ def normalize_text(
     text = re.sub(r"(?<=\d)S", " S", text)
     text = re.sub(r"(?<=[BCDFGHJ-NP-TV-Z])'?s\b", "'S", text)
     text = re.sub(r"(?<=X')S\b", "s", text)
+
+    # Recognize compact middle initials before joining dotted abbreviations.
+    text = handle_middle_initials(text)
     text = re.sub(
         r"(?:[A-Za-z]\.){2,} [a-z]",
         lambda m: m.group().replace(".", "-"),
