@@ -81,7 +81,7 @@ class NormalizationOptions(BaseModel):
     )
     punctuation_pacing_normalization: bool = Field(
         default=True,
-        description="Replaces punctuation to improve pacing of sentences.",
+        description="Adds spaces around slashes before symbol replacement.",
     )
     month_abbreviation_normalization: bool = Field(
         default=True,

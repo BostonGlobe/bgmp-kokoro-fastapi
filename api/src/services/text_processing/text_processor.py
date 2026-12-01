@@ -17,7 +17,7 @@ from .vocabulary import tokenize
 # Only matches complete patterns like [word](/ipa/) and prevents catastrophic backtracking
 CUSTOM_PHONEMES = re.compile(r"(\[[^\[\]]*?\]\(\/[^\/\(\)]*?\/\))")
 # A custom phoneme link glued to anything other than whitespace or a single
-# punctuation mark, e.g. "[A's](/ˈAz/);-" after comma pacing. misaki misaligns
+# punctuation mark, e.g. "[A's](/ˈAz/);-". Misaki misaligns
 # every later link in the sentence when this happens (the next link's phonemes
 # land on the wrong word and the following word is dropped), so a space is
 # inserted after the link.

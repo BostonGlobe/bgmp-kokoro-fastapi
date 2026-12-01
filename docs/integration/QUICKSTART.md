@@ -145,7 +145,7 @@ If a voice is not recognized, the API returns a `400` validation error.
 | `phone_normalization` | boolean | Improves pronunciation of phone numbers. Default: `true`. |
 | `replace_remaining_symbols` | boolean | Replaces remaining symbols with words. Default: `true`. |
 | `html_normalization` | boolean | Removes HTML tags before synthesis. Default: `true`. |
-| `punctuation_pacing_normalization` | boolean | Replaces commas with a pacing pattern to improve flow. Default: `true`. |
+| `punctuation_pacing_normalization` | boolean | Adds spaces around slashes before symbol replacement. Default: `true`. |
 | `month_abbreviation_normalization` | boolean | Expands month abbreviations. Default: `true`. |
 | `date_range_normalization` | boolean | Expands date ranges like 'start-end' with 'start to end' to improve pronunciation. Default: `true`. |
 | `score_abbreviation` | boolean | Expands instances of 'number-number' to 'number - number' for better parsing. Model will say 'minus' in the first example, and just pause in the second example. Default: `true`. |

@@ -106,7 +106,7 @@ AP_STATE_PATTERN = re.compile(
     + "|".join(
         sorted(map(re.escape, AP_STATE_ABBREVIATIONS), key=len, reverse=True)
     )
-    + r")(?!\w)(?:,|;-)?"
+    + r")(?!\w)"
 )
 # A capitalized place-name component before a comma is a geographic heuristic,
 # not a city lookup. It accepts multiword names and uppercase datelines too.
@@ -308,9 +308,8 @@ def handle_state_abbreviations(text: str) -> str:
     Matching is case-sensitive and requires the AP spelling and periods.
     Party prefixes in state affiliations expand too ("D-Ind." becomes
     "Democrat-Indiana"), preserving the original dash and spacing.
-    Expanded states end with a ";-" pause, absorbing an immediate comma or
-    existing pause so later comma pacing does not insert a duplicate.
-    Retain the abbreviation's final period when it also ends a sentence.
+    Preserve surrounding punctuation. Retain the abbreviation's final period
+    when it also ends a sentence.
     """
 
     def replace(match: re.Match[str]) -> str:
@@ -323,13 +322,9 @@ def handle_state_abbreviations(text: str) -> str:
             ):
                 return match.group(0)
         ending = ""
-        if match.group(
-            0
-        ) == abbreviation and ABBREVIATION_SENTENCE_END_PATTERN.match(
-            text, match.end()
-        ):
+        if ABBREVIATION_SENTENCE_END_PATTERN.match(text, match.end()):
             ending = "."
-        return AP_STATE_ABBREVIATIONS[abbreviation] + ";-" + ending
+        return AP_STATE_ABBREVIATIONS[abbreviation] + ending
 
     text = AP_STATE_PATTERN.sub(replace, text)
     return POLITICAL_AFFILIATION_PATTERN.sub(
@@ -482,17 +477,6 @@ def handle_html_tags_and_content(text):
     # Remove HTML tags and their content
     clean_text = re.sub(r"<.*?>", "", text)
     return clean_text
-
-
-# Punctuation normalization --------------------------------------------------------------
-def handle_comma_pacing(text):
-    # Normalize punctuation in the text
-    def replace_commas_with_semicolon_hyphens(text):
-        # Replace commas with semicolons
-        return text.replace(",", ";-")
-
-    text = replace_commas_with_semicolon_hyphens(text)
-    return text
 
 
 HYPHENATED_COMPOUND_PATTERN = re.compile(r"\b[A-Za-z]+(?:-[A-Za-z]+)+\b")
@@ -718,8 +702,8 @@ def translate_multiplier(multiplier: str) -> str:
 def number_words(number) -> str:
     """number_to_words without the commas between groups.
 
-    inflect writes 2600 as "two thousand, six hundred", and comma pacing turns
-    that comma into an audible pause. Its comma="" option does not remove them.
+    inflect writes 2600 as "two thousand, six hundred". Remove the generated
+    comma so the number reads as one phrase.
     """
     return INFLECT_ENGINE.number_to_words(number).replace(",", "")
 
@@ -1061,7 +1045,6 @@ def normalize_text(
 
     if normalization_options.punctuation_pacing_normalization:
         text = handle_slashes(text)
-        text = handle_comma_pacing(text)
 
     # Handle other problematic symbols AFTER money/number processing
     if normalization_options.replace_remaining_symbols:
