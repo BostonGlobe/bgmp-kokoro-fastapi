@@ -353,7 +353,7 @@ SINGLE_LETTER_SUFFIX_PATTERN = re.compile(
 NAME_WORD = r"[^\W\d_]+(?:['’-][^\W\d_]+)*"
 MIDDLE_INITIALS_PATTERN = re.compile(
     rf"\b(?P<given>{NAME_WORD})(?P<space>[ \t]+)"
-    rf"(?P<initials>[A-Z]\.(?:[ \t]+[A-Z]\.)*)(?=[ \t]+(?P<surname>{NAME_WORD})\b)"
+    rf"(?P<initials>[A-Z]\.(?:[ \t]*[A-Z]\.)*)(?=[ \t]+(?P<surname>{NAME_WORD})\b)"
 )
 LETTER_LABEL_WORDS = {
     "answer",
@@ -480,8 +480,8 @@ def handle_middle_initials(text: str) -> str:
             return match.group(0)
 
         initials = " ".join(
-            spell_acronym_phonemes(initial[0])
-            for initial in match.group("initials").split()
+            spell_acronym_phonemes(initial)
+            for initial in re.findall(r"[A-Z]", match.group("initials"))
         )
         return given + match.group("space") + initials
 
@@ -1106,6 +1106,9 @@ def normalize_text(
     text = re.sub(r"(?<=\d)S", " S", text)
     text = re.sub(r"(?<=[BCDFGHJ-NP-TV-Z])'?s\b", "'S", text)
     text = re.sub(r"(?<=X')S\b", "s", text)
+
+    # Recognize compact middle initials before joining dotted abbreviations.
+    text = handle_middle_initials(text)
     text = re.sub(
         r"(?:[A-Za-z]\.){2,} [a-z]",
         lambda m: m.group().replace(".", "-"),
@@ -1116,7 +1119,6 @@ def normalize_text(
     text = handle_hyphenated_compounds(text)
 
     text = handle_acronyms(text)
-    text = handle_middle_initials(text)
 
     text = re.sub(r"\s{2,}", " ", text)
 

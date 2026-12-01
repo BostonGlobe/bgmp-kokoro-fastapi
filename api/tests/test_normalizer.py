@@ -566,6 +566,15 @@ def test_normalize_text_preserves_commas(enabled):
             "James A. B. Smith signed.",
             "James [A](/ˈA/) [B](/bˈi/) Smith signed.",
         ),
+        (
+            "John A.B. Smith signed.",
+            "John [A](/ˈA/) [B](/bˈi/) Smith signed.",
+        ),
+        (
+            "John A. B.C. Smith signed.",
+            "John [A](/ˈA/) [B](/bˈi/) [C](/sˈi/) Smith signed.",
+        ),
+        ("The U.S. Capitol opened.", "The U-S. Capitol opened."),
         ("María J. O’Neill spoke.", "María [J](/ʤˈA/) O'Neill spoke."),
         (
             "The answer is A. Smith disagreed.",

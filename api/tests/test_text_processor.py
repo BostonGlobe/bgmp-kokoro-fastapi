@@ -50,8 +50,17 @@ def test_state_expansion_retains_quoted_sentence_boundary(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "name,normalized",
+    [
+        ("James A. Smith", "James [A](/ˈA/) Smith"),
+        ("John A.B. Smith", "John [A](/ˈA/) [B](/bˈi/) Smith"),
+    ],
+)
 async def test_smart_split_keeps_middle_initial_with_name_at_chunk_limit(
     monkeypatch,
+    name,
+    normalized,
 ):
     monkeypatch.setattr(text_processor.settings, "target_min_tokens", 3)
     monkeypatch.setattr(text_processor.settings, "target_max_tokens", 5)
@@ -60,11 +69,11 @@ async def test_smart_split_keeps_middle_initial_with_name_at_chunk_limit(
         "process_text_chunk",
         lambda text: [1] * len(text.split()),
     )
-    text = "One more report. James A. Smith signed."
+    text = f"One more report. {name} signed."
 
     chunks = [chunk async for chunk, _, _ in smart_split(text)]
 
-    assert chunks == ["One more report.", "James [A](/ˈA/) Smith signed."]
+    assert chunks == ["One more report.", f"{normalized} signed."]
 
 
 def test_process_text_chunk_basic():
