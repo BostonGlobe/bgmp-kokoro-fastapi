@@ -292,33 +292,33 @@ async def test_smart_split_with_pause():
     [
         (
             'She said "Go", then left.',
-            ["She said", 0.25, '"Go",', 0.25, "then left."],
+            ["She said", 0.3, '"Go",', 0.3, "then left."],
         ),
         (
             "He said, \"She told me 'don't go' yesterday.\" Then left.",
             [
                 "He said,",
-                0.25,
+                0.3,
                 '"She told me',
-                0.25,
+                0.3,
                 "'don't go'",
-                0.25,
+                0.3,
                 'yesterday."',
-                0.25,
+                0.3,
                 "Then left.",
             ],
         ),
-        ("“‘Go!’”", [0.25, "“‘Go!’”", 0.25]),
-        ("“ ‘Go’ ”", [0.25, "“ ‘Go’ ”", 0.25]),
-        ('“Go”"Stop"', [0.25, "“Go”", 0.25, '"Stop"', 0.25]),
-        ('“Go,” "Stop"', [0.25, "“Go,”", 0.25, '"Stop"', 0.25]),
+        ("“‘Go!’”", [0.3, "“‘Go!’”", 0.3]),
+        ("“ ‘Go’ ”", [0.3, "“ ‘Go’ ”", 0.3]),
+        ('“Go”"Stop"', [0.3, "“Go”", 0.3, '"Stop"', 0.3]),
+        ('“Go,” "Stop"', [0.3, "“Go,”", 0.3, '"Stop"', 0.3]),
         (
             "The dogs' owner can’t speak. An unmatched “quote remains.",
             ["The dogs' owner can’t speak. An unmatched “quote remains."],
         ),
         (
             'She said [pause:0.4s]"[A\'s](/ˈAz/)".',
-            ["She said", 0.4, 0.25, '"[A\'s](/ˈAz/)".', 0.25],
+            ["She said", 0.4, 0.3, '"[A\'s](/ˈAz/)".', 0.3],
         ),
     ],
 )
