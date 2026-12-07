@@ -336,6 +336,14 @@ async def test_smart_split_with_quote_pauses(monkeypatch, text, expected):
 
 
 @pytest.mark.asyncio
+async def test_smart_split_removes_html_before_quote_pauses(monkeypatch):
+    monkeypatch.setattr(text_processor, "process_text_chunk", lambda text: [1])
+    text = '<p class="article"\n data-label="a > b">Hello world.</p>'
+    chunks = [(chunk, pause) async for chunk, _, pause in smart_split(text)]
+    assert chunks == [("Hello world.", None)]
+
+
+@pytest.mark.asyncio
 async def test_smart_split_with_two_pause():
     """Test smart splitting with two pause tags."""
     text = "[pause:0.5s][pause:1.67s]0.5"

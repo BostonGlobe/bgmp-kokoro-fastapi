@@ -551,6 +551,12 @@ def test_handle_html_tags_and_content_preserves_plain_text():
     assert result == text
 
 
+def test_html_tags_with_multiline_and_quoted_attributes():
+    text = '<a\n href="https://example.com?a=1>0">Read</a>'
+    assert handle_html_tags_and_content(text) == "Read"
+    assert normalize_text(text, NormalizationOptions()) == "Read"
+
+
 @pytest.mark.parametrize("enabled", [True, False])
 def test_normalize_text_preserves_commas(enabled):
     options = NormalizationOptions(punctuation_pacing_normalization=enabled)
