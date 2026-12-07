@@ -520,12 +520,14 @@ def handle_acronyms(text: str) -> str:
     )
 
 
-# Remove HTML tags and their content --------------------------------------------------------------
+# Remove HTML tags while preserving their text content.
 
 
 def handle_html_tags_and_content(text):
-    # Remove HTML tags and their content
-    clean_text = re.sub(r"<.*?>", "", text)
+    # Attribute values may contain newlines or a quoted greater-than sign.
+    clean_text = re.sub(
+        r"""</?[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>""", "", text
+    )
     return clean_text
 
 
@@ -988,6 +990,9 @@ def normalize_text(
 ) -> str:
     """Normalize text for TTS processing"""
 
+    if normalization_options.html_normalization:
+        text = handle_html_tags_and_content(text)
+
     # Handle email addresses first if enabled
     if normalization_options.email_normalization:
         text = EMAIL_PATTERN.sub(handle_email, text)
@@ -1003,9 +1008,6 @@ def normalize_text(
     # Replace optional pluralization
     if normalization_options.optional_pluralization_normalization:
         text = re.sub(r"\(s\)", "s", text)
-
-    if normalization_options.html_normalization:
-        text = handle_html_tags_and_content(text)
 
     # Normalize all-caps weekday and month names before dates and acronyms.
     text = re.sub(

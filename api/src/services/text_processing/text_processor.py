@@ -8,7 +8,11 @@ from loguru import logger
 
 from ...core.config import settings
 from ...structures.schemas import NormalizationOptions
-from .normalizer import normalize_text, handle_pronunciations
+from .normalizer import (
+    normalize_text,
+    handle_pronunciations,
+    handle_html_tags_and_content,
+)
 from .phonemizer import phonemize
 from .vocabulary import tokenize
 
@@ -239,6 +243,15 @@ async def smart_split(
     start_time = time.time()
     chunk_count = 0
     logger.info(f"Starting smart split for {len(text)} chars")
+
+    # Remove tags before quote and pause splitting can break quoted attributes.
+    if (
+        settings.advanced_text_normalization
+        and normalization_options.normalize
+        and normalization_options.html_normalization
+        and lang_code in ["a", "b", "en-us", "en-gb"]
+    ):
+        text = handle_html_tags_and_content(text)
 
     # Identify quotation boundaries before normalization changes punctuation.
     parts = PAUSE_TAG_PATTERN.split(insert_quote_pauses(text))
