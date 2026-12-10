@@ -1111,8 +1111,16 @@ def normalize_text(
 
     # Recognize compact middle initials before joining dotted abbreviations.
     text = handle_middle_initials(text)
+    # A final dot in a dotted initialism is not a sentence boundary when
+    # another word follows on the same line (e.g. "U.S. District Attorney").
+    # Keep dots at the end of text or before punctuation as sentence markers.
     text = re.sub(
-        r"(?:[A-Za-z]\.){2,} [a-z]",
+        r"(?<![\w.])(?:[A-Z]\.){2,}(?=[ \t]+[A-Za-z])",
+        lambda m: m.group().rstrip(".").replace(".", "-"),
+        text,
+    )
+    text = re.sub(
+        r"(?:[a-z]\.){2,} [a-z]",
         lambda m: m.group().replace(".", "-"),
         text,
     )
