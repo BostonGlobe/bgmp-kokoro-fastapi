@@ -580,7 +580,7 @@ def test_normalize_text_preserves_commas(enabled):
             "John A. B.C. Smith signed.",
             "John [A](/ˈA/) [B](/bˈi/) [C](/sˈi/) Smith signed.",
         ),
-        ("The U.S. Capitol opened.", "The U-S. Capitol opened."),
+        ("The U.S. Capitol opened.", "The U-S Capitol opened."),
         ("María J. O’Neill spoke.", "María [J](/ʤˈA/) O'Neill spoke."),
         (
             "The answer is A. Smith disagreed.",
@@ -990,3 +990,21 @@ def test_handle_pronunciations_tallied():
     assert (
         handle_pronunciations("Tallied votes") == "[Tallied](/tælid/)\n votes"
     )
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("U.S. District Attorney", "U-S District Attorney"),
+        (
+            "The U.K. government and U.S. officials met.",
+            "The U-K government and U-S officials met.",
+        ),
+        ("She moved to the U.S.", "She moved to the U-S."),
+        ("The U.S., Canada, and Mexico", "The U-S., Canada, and Mexico"),
+    ],
+)
+def test_dotted_initialisms_do_not_pause_before_following_words(
+    text, expected
+):
+    assert normalize_text(text, NormalizationOptions()) == expected
